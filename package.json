@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node server.mjs"
+    "dev:local": "node scripts/local-preview.mjs"
   },
   "dependencies": {
     "@vercel/blob": "^0.27.2"

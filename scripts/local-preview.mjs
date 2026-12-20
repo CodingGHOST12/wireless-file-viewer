@@ -6,8 +6,9 @@ import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const PUBLIC_DIR = path.join(__dirname, 'public');
-const AUTH_FILE = path.join(__dirname, '.auth_config.json');
+const ROOT_DIR = path.resolve(__dirname, '..');
+const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
+const AUTH_FILE = path.join(ROOT_DIR, '.auth_config.json');
 const PORT = Number(process.env.PORT || 3005);
 const COOKIE_NAME = 'wfv_session';
 
@@ -184,9 +185,20 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  if (urlPath === '/api/upload' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({
+      ok: true,
+      blobConfigured: false,
+      localPreview: true,
+      hint: 'Running local preview server. Deploy on Vercel with a connected Blob Store to enable cloud uploads.',
+    }));
+    return;
+  }
+
   if (urlPath.startsWith('/api/')) {
     res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: 'Connect Vercel Blob Storage to use upload/delete APIs.' }));
+    res.end(JSON.stringify({ error: 'Local preview server: cloud upload/delete runs on your Vercel deployment.' }));
     return;
   }
 
