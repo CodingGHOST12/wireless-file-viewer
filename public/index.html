@@ -170,7 +170,10 @@
       </div>
       <span class="badge">Vercel Ready</span>
     </div>
-    <button class="btn btn-sm" id="refresh-btn">Refresh Files</button>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <button class="btn btn-sm" id="logout-btn" style="display:none;">Logout</button>
+      <button class="btn btn-sm" id="refresh-btn" style="display:none;">Refresh Files</button>
+    </div>
   </header>
 
   <main>
@@ -179,7 +182,7 @@
     <section class="card">
       <div id="dropzone" class="dropzone">
         <h2>Drop any file here to upload &amp; share</h2>
-        <p>Supports PDF, PNG, JPG, WEBP, ZIP, PPT/PPTX, Excel (XLS/XLSX), Word (DOC/DOCX), TXT, Video, Audio &amp; more</p>
+        <p>Anyone can upload files — PDF, PNG, JPG, WEBP, ZIP, PPT/PPTX, Excel (XLS/XLSX), Word (DOC/DOCX), TXT, Video, Audio &amp; more</p>
         <input id="file-input" type="file" multiple hidden />
         <button id="pick-btn" class="btn btn-primary" type="button">Choose Files to Upload</button>
 
@@ -193,7 +196,24 @@
       </div>
     </section>
 
-    <section class="card">
+    <section id="login-card" class="card" style="text-align:center;padding:30px 20px;">
+      <h2 style="margin:0 0 6px;font-size:18px;">Protected File Area — Admin Login Required</h2>
+      <p style="margin:0 0 18px;font-size:13.5px;color:var(--muted);">Files can be uploaded above without logging in. Sign in to view, preview, download, or delete uploaded files.</p>
+      <form id="login-form" style="max-width:320px;margin:0 auto;display:grid;gap:10px;text-align:left;">
+        <div>
+          <label for="login-user" style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Username</label>
+          <input id="login-user" type="text" required autocomplete="username" placeholder="Enter username" style="width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-size:13.5px;" />
+        </div>
+        <div>
+          <label for="login-pass" style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Password</label>
+          <input id="login-pass" type="password" required autocomplete="current-password" placeholder="Enter password" style="width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-size:13.5px;" />
+        </div>
+        <div id="login-error" style="color:var(--danger);font-size:12.5px;display:none;"></div>
+        <button class="btn btn-primary" type="submit" style="justify-content:center;padding:10px;">Unlock &amp; View Files</button>
+      </form>
+    </section>
+
+    <section id="files-card" class="card" style="display:none;">
       <div class="toolbar">
         <div class="tabs" id="filter-tabs">
           <button class="tab active" data-cat="all">All</button>
@@ -319,10 +339,35 @@
       }).join('');
     }
 
+    let isLoggedIn = false;
+    const loginCard = document.getElementById('login-card');
+    const filesCard = document.getElementById('files-card');
+    const logoutBtn = document.getElementById('logout-btn');
+    const refreshBtn = document.getElementById('refresh-btn');
+    const loginForm = document.getElementById('login-form');
+    const loginErr = document.getElementById('login-error');
+
+    function setAuthUI(loggedIn) {
+      isLoggedIn = loggedIn;
+      loginCard.style.display = loggedIn ? 'none' : 'block';
+      filesCard.style.display = loggedIn ? 'block' : 'none';
+      logoutBtn.style.display = loggedIn ? 'inline-flex' : 'none';
+      refreshBtn.style.display = loggedIn ? 'inline-flex' : 'none';
+      if (!loggedIn) {
+        allFiles = [];
+        statusBanner.style.display = 'none';
+      }
+    }
+
     async function loadFiles() {
       try {
-        const res = await fetch('/api/files');
+        const res = await fetch('/api/files', { credentials: 'same-origin' });
+        if (res.status === 401) {
+          setAuthUI(false);
+          return;
+        }
         const data = await res.json();
+        setAuthUI(true);
         if (!data.configured) {
           statusBanner.style.display = 'block';
           statusBanner.textContent = data.message || 'Connect a Vercel Blob Store (BLOB_READ_WRITE_TOKEN) in Vercel Dashboard.';
@@ -337,6 +382,39 @@
         statusBanner.textContent = 'Could not load files: ' + e.message;
       }
     }
+
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      loginErr.style.display = 'none';
+      const username = document.getElementById('login-user').value.trim();
+      const password = document.getElementById('login-pass').value;
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ username, password }),
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          loginErr.textContent = out.error || 'Invalid username or password.';
+          loginErr.style.display = 'block';
+          return;
+        }
+        document.getElementById('login-pass').value = '';
+        showToast('Signed in as ' + username);
+        await loadFiles();
+      } catch (err) {
+        loginErr.textContent = 'Login failed: ' + err.message;
+        loginErr.style.display = 'block';
+      }
+    });
+
+    logoutBtn.onclick = async () => {
+      await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
+      setAuthUI(false);
+      showToast('Logged out.');
+    };
 
     async function handleUploadFiles(files) {
       if (!files.length) return;
@@ -363,7 +441,11 @@
       }
       progressWrap.style.display = 'none';
       fileInput.value = '';
-      await loadFiles();
+      if (isLoggedIn) {
+        await loadFiles();
+      } else {
+        showToast('File uploaded! Sign in as admin to view or download.');
+      }
     }
 
     window.__copy = async (url) => {

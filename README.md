@@ -7,7 +7,13 @@ A clean, simple **Vercel-ready** web app to upload, preview, share, and download
 2. In your Vercel Project → **Storage**, create a **Vercel Blob Store** (this automatically sets `BLOB_READ_WRITE_TOKEN`).
 3. Click **Deploy**. Large files (`>4 MB`, including `.zip` archives and videos) upload directly to Vercel Blob CDN using multipart client uploads.
 
+## Access Control (Upload Public, View/Download Protected)
+- **Without Login:** Visitors can only **upload** files. They cannot list, preview, download, or delete any files (`GET /api/files` and `DELETE /api/delete` return `401 Unauthorized`).
+- **Admin Login:** Default credentials are **`admin` / `AdminWell`** (override anytime via Vercel Environment Variables `ADMIN_USERNAME`, `ADMIN_PASSWORD`, and `AUTH_SECRET`).
+
 ## Included Endpoints
-- `GET /api/files` — Lists all uploaded files under `wireless/`.
-- `POST /api/upload` — Issues client-side multipart upload tokens for Vercel Blob.
-- `DELETE /api/delete` — Deletes a file by URL.
+- `POST /api/login` — Authenticates admin and sets an `HttpOnly` signed session cookie.
+- `POST /api/logout` — Clears the admin session cookie.
+- `GET /api/files` — *(Protected)* Lists all uploaded files under `wireless/`.
+- `POST /api/upload` — *(Public)* Issues client-side multipart upload tokens for Vercel Blob.
+- `DELETE /api/delete` — *(Protected)* Deletes a file by URL.
