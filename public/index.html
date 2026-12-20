@@ -690,7 +690,11 @@
           });
           succeeded += 1;
         } catch (err) {
-          failures.push(`${file.name}: ${err.message}`);
+          const msg = err?.message || 'Unknown upload error';
+          const friendly = /client token/i.test(msg)
+            ? `${msg} (Check Vercel -> Storage -> Blob Store is connected & Redeployed, and open /api/upload in browser to verify.)`
+            : msg;
+          failures.push(`${file.name}: ${friendly}`);
         }
       }
       progressWrap.style.display = 'none';
@@ -807,6 +811,16 @@
       dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.remove('drag'); });
     });
     dropzone.addEventListener('drop', (e) => handleUploadFiles(e.dataTransfer.files));
+
+    // Check Blob configuration status on load so missing token is immediately visible
+    fetch('/api/upload')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((info) => {
+        if (info && info.blobConfigured === false) {
+          showInlineAlert(uploadAlert, uploadAlertText, 'err', info.hint || 'Storage is not configured yet.');
+        }
+      })
+      .catch(() => {});
 
     loadFiles();
   </script>

@@ -7,6 +7,18 @@ import type { ApiRequest, ApiResponse } from './_auth.js';
  * and bypasses the 4.5 MB serverless body size limit.
  */
 export default async function handler(req: ApiRequest, res: ApiResponse) {
+  // Lightweight diagnostic endpoint so UI & users can check if Blob is connected
+  if (req.method === 'GET') {
+    res.status(200).json({
+      ok: true,
+      blobConfigured: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
+      hint: process.env.BLOB_READ_WRITE_TOKEN
+        ? 'Vercel Blob token detected.'
+        : 'BLOB_READ_WRITE_TOKEN is missing. Go to Vercel -> Storage -> Create Blob Store -> Connect to Project -> Redeploy.',
+    });
+    return;
+  }
+
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' });
     return;
@@ -14,48 +26,24 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
   if (!process.env.BLOB_READ_WRITE_TOKEN) {
     res.status(503).json({
-      error: 'BLOB_READ_WRITE_TOKEN is not configured yet. Connect a Vercel Blob Store in Vercel Dashboard.',
+      error: 'BLOB_READ_WRITE_TOKEN is not configured yet. Connect a Vercel Blob Store in Vercel Dashboard and Redeploy.',
     });
     return;
   }
 
   try {
-    const body = req.body as HandleUploadBody;
+    const rawBody = req.body;
+    const body = (typeof rawBody === 'string' ? JSON.parse(rawBody) : rawBody) as HandleUploadBody;
     const jsonResponse = await handleUpload({
       body,
       request: req,
+      token: process.env.BLOB_READ_WRITE_TOKEN,
       onBeforeGenerateToken: async (pathname) => {
         if (!pathname.startsWith('wireless/')) {
           throw new Error('Uploads must be stored under the wireless/ prefix.');
         }
         return {
-          // Allow all common & binary file types
-          allowedContentTypes: [
-            'application/pdf',
-            'application/zip',
-            'application/x-zip-compressed',
-            'application/x-rar-compressed',
-            'application/x-7z-compressed',
-            'application/vnd.ms-powerpoint',
-            'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-            'application/vnd.ms-excel',
-            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'application/msword',
-            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            'text/plain',
-            'text/csv',
-            'application/json',
-            'image/png',
-            'image/jpeg',
-            'image/webp',
-            'image/gif',
-            'image/svg+xml',
-            'video/mp4',
-            'video/webm',
-            'audio/mpeg',
-            'audio/wav',
-            'application/octet-stream',
-          ],
+          // Omit allowedContentTypes so ANY file extension/MIME (including CAD, empty MIME, ZIP, Office) succeeds
           addRandomSuffix: true,
         };
       },
@@ -65,6 +53,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     });
     res.status(200).json(jsonResponse);
   } catch (err) {
+    console.error('Upload token error:', err);
     res.status(400).json({ error: (err as Error).message });
   }
 }
