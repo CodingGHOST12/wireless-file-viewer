@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { list, put } from '@vercel/blob';
 
 export interface ApiRequest extends IncomingMessage {
+  method?: string;
   body?: unknown;
   query?: Record<string, string | string[] | undefined>;
 }
