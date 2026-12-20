@@ -1,5 +1,5 @@
 import { list } from '@vercel/blob';
-import { getBlobToken, isAuthenticated, type ApiRequest, type ApiResponse } from './_auth.js';
+import { getBlobToken, isAuthenticated, isBlobConfigured, type ApiRequest, type ApiResponse } from './_auth.js';
 
 /**
  * Lists all uploaded wireless files stored in Vercel Blob.
@@ -11,8 +11,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return;
   }
 
-  const token = getBlobToken();
-  if (!token) {
+  if (!isBlobConfigured()) {
     res.status(200).json({
       configured: false,
       files: [],
@@ -21,8 +20,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return;
   }
 
+  const token = getBlobToken();
   try {
-    const { blobs } = await list({ prefix: 'wireless/', token });
+    const { blobs } = await list(token ? { prefix: 'wireless/', token } : { prefix: 'wireless/' });
     const files = blobs
       .map((b) => {
         const cleanName = b.pathname.replace(/^wireless\//, '');

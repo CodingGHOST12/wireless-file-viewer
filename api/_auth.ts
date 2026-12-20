@@ -21,25 +21,35 @@ const AUTH_BLOB_PATH = '_system/auth_config.json';
  * BLOB_READ_WRITE_TOKEN or uses a Vercel Storage custom prefix (*_READ_WRITE_TOKEN).
  * Never exposes or logs the secret value.
  */
-export function getBlobTokenInfo(): { token?: string; envName?: string; candidateKeys: string[] } {
+export function getBlobTokenInfo(): {
+  token?: string;
+  envName?: string;
+  mode: 'token' | 'oidc' | 'none';
+  candidateKeys: string[];
+} {
   const keys = Object.keys(process.env);
-  if (process.env.BLOB_READ_WRITE_TOKEN) {
-    return { token: process.env.BLOB_READ_WRITE_TOKEN, envName: 'BLOB_READ_WRITE_TOKEN', candidateKeys: ['BLOB_READ_WRITE_TOKEN'] };
-  }
   const tokenKeys = keys.filter((k) => /READ_WRITE_TOKEN|BLOB/i.test(k));
+  if (process.env.BLOB_READ_WRITE_TOKEN) {
+    return { token: process.env.BLOB_READ_WRITE_TOKEN, envName: 'BLOB_READ_WRITE_TOKEN', mode: 'token', candidateKeys: tokenKeys };
+  }
   for (const k of tokenKeys) {
     const v = process.env[k];
-    if (v && v.trim()) {
-      if (k.endsWith('_READ_WRITE_TOKEN') || v.startsWith('vercel_blob_rw_')) {
-        return { token: v.trim(), envName: k, candidateKeys: tokenKeys };
-      }
+    if (v && v.trim() && (k.endsWith('_READ_WRITE_TOKEN') || v.startsWith('vercel_blob_rw_'))) {
+      return { token: v.trim(), envName: k, mode: 'token', candidateKeys: tokenKeys };
     }
   }
-  return { candidateKeys: tokenKeys };
+  if (process.env.BLOB_STORE_ID) {
+    return { envName: 'BLOB_STORE_ID (OIDC)', mode: 'oidc', candidateKeys: tokenKeys };
+  }
+  return { mode: 'none', candidateKeys: tokenKeys };
 }
 
 export function getBlobToken(): string | undefined {
   return getBlobTokenInfo().token;
+}
+
+export function isBlobConfigured(): boolean {
+  return getBlobTokenInfo().mode !== 'none';
 }
 
 // Built-in salted scrypt hashes (no plaintext credentials stored in source code)
@@ -76,10 +86,10 @@ export function verifyField(value: string, salt: string, expectedHex: string): b
 }
 
 export async function loadActiveAuth(): Promise<StoredAuth> {
-  const token = getBlobToken();
-  if (token) {
+  if (isBlobConfigured()) {
+    const token = getBlobToken();
     try {
-      const { blobs } = await list({ prefix: AUTH_BLOB_PATH, limit: 1, token });
+      const { blobs } = await list(token ? { prefix: AUTH_BLOB_PATH, limit: 1, token } : { prefix: AUTH_BLOB_PATH, limit: 1 });
       if (blobs.length > 0) {
         const res = await fetch(blobs[0].url, { cache: 'no-store' });
         if (res.ok) {
@@ -107,12 +117,13 @@ export async function saveActiveAuth(newUser: string, newPass: string): Promise<
     passHash: p.hash,
     updatedAt: new Date().toISOString(),
   };
-  await put(AUTH_BLOB_PATH, JSON.stringify(record), {
-    access: 'public',
-    addRandomSuffix: false,
-    contentType: 'application/json',
-    token,
-  });
+  await put(
+    AUTH_BLOB_PATH,
+    JSON.stringify(record),
+    token
+      ? { access: 'public', addRandomSuffix: false, contentType: 'application/json', token }
+      : { access: 'public', addRandomSuffix: false, contentType: 'application/json' }
+  );
   return record;
 }
 

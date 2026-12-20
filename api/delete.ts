@@ -25,7 +25,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
   const token = getBlobToken();
   try {
-    await del(url, { token });
+    await del(url, token ? { token } : undefined);
     res.status(200).json({ deleted: true, url });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });

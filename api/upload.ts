@@ -1,24 +1,26 @@
-import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
-import { getBlobToken, getBlobTokenInfo, readJsonBody, type ApiRequest, type ApiResponse } from './_auth.js';
+import { issueSignedToken } from '@vercel/blob';
+import { handleUploadPresigned, type HandleUploadPresignedBody } from '@vercel/blob/client';
+import { getBlobToken, getBlobTokenInfo, isBlobConfigured, readJsonBody, type ApiRequest, type ApiResponse } from './_auth.js';
 
 /**
- * Generates secure client-side multipart upload tokens for Vercel Blob.
- * Supports ANY file type (PDF, images, ZIP, PPT/PPTX, XLS/XLSX, DOC/DOCX, TXT, video, audio, CAD, etc.)
- * and bypasses the 4.5 MB serverless body size limit.
+ * Generates short-lived presigned upload URLs for Vercel Blob using modern OIDC
+ * (BLOB_STORE_ID + BLOB_WEBHOOK_PUBLIC_KEY) or static BLOB_READ_WRITE_TOKEN.
+ * Supports ANY file type (PDF, images, ZIP, PPT, Excel, Word, TXT, video, audio, CAD, etc.).
  */
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   const info = getBlobTokenInfo();
 
-  // Lightweight diagnostic endpoint so UI & users can check if Blob is connected (never exposes secret values)
   if (req.method === 'GET') {
     res.status(200).json({
       ok: true,
-      blobConfigured: Boolean(info.token),
+      blobConfigured: info.mode !== 'none',
+      authMode: info.mode,
       tokenEnvName: info.envName || null,
       detectedBlobEnvKeys: info.candidateKeys,
-      hint: info.token
-        ? `Vercel Blob connected via ${info.envName}.`
-        : 'No Blob token found in this deployment env. Verify Storage -> Blob -> Connect to Project (Production) -> Redeploy.',
+      hint:
+        info.mode !== 'none'
+          ? `Vercel Blob connected via ${info.envName}.`
+          : 'No Blob store connected. Go to Vercel -> Storage -> Create Blob Store -> Connect to Project (Production) -> Redeploy.',
     });
     return;
   }
@@ -28,27 +30,35 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return;
   }
 
-  const token = getBlobToken();
-  if (!token) {
+  if (!isBlobConfigured()) {
     res.status(503).json({
-      error: 'Blob token is not attached to this deployment yet. Connect Vercel Blob Store (Production) and Redeploy.',
+      error: 'Blob storage is not connected to this deployment yet. Connect Vercel Blob Store (Production) and Redeploy.',
     });
     return;
   }
 
   try {
-    const body = await readJsonBody<HandleUploadBody>(req);
-    const jsonResponse = await handleUpload({
+    const body = await readJsonBody<HandleUploadPresignedBody>(req);
+    const staticToken = getBlobToken();
+    const jsonResponse = await handleUploadPresigned({
       body,
       request: req,
-      token,
-      onBeforeGenerateToken: async (pathname) => {
+      webhookPublicKey: process.env.BLOB_WEBHOOK_PUBLIC_KEY,
+      getSignedToken: async (pathname) => {
         if (!pathname.startsWith('wireless/')) {
           throw new Error('Uploads must be stored under the wireless/ prefix.');
         }
+        const token = await issueSignedToken({
+          pathname,
+          operations: ['put'],
+          validUntil: Date.now() + 10 * 60 * 1000,
+          ...(staticToken ? { token: staticToken } : {}),
+        });
         return {
-          // Omit allowedContentTypes so ANY file extension/MIME (including CAD, empty MIME, ZIP, Office) succeeds
-          addRandomSuffix: true,
+          token,
+          urlOptions: {
+            addRandomSuffix: true,
+          },
         };
       },
       onUploadCompleted: async ({ blob }) => {
@@ -57,7 +67,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     });
     res.status(200).json(jsonResponse);
   } catch (err) {
-    console.error('Upload token error:', err);
+    console.error('Presigned upload error:', err);
     res.status(400).json({ error: (err as Error).message });
   }
 }
