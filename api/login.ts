@@ -8,7 +8,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const { username, password } = (req.body || {}) as { username?: string; password?: string };
-  if (!checkCredentials(String(username || ''), String(password || ''))) {
+  const valid = await checkCredentials(String(username || ''), String(password || ''));
+  if (!valid) {
     res.status(401).json({ error: 'Invalid username or password.' });
     return;
   }
