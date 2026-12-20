@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wireless File Viewer — Easy Share</title>
+  <style>
+    :root {
+      --bg: #f6f7fb;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --danger: #dc2626;
+      --green: #059669;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .logo {
+      width: 34px; height: 34px; border-radius: 8px;
+      background: var(--primary); color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 16px;
+    }
+    .badge {
+      font-size: 11px; font-weight: 600;
+      padding: 3px 9px; border-radius: 999px;
+      background: #eff6ff; color: var(--primary); border: 1px solid #bfdbfe;
+    }
+    main { max-width: 1040px; margin: 24px auto; padding: 0 18px 60px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 18px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .dropzone {
+      border: 2px dashed #93c5fd;
+      border-radius: 12px;
+      background: #f8fbff;
+      padding: 34px 20px;
+      text-align: center;
+      transition: background 0.15s, border-color 0.15s;
+      cursor: pointer;
+    }
+    .dropzone.drag { background: #eff6ff; border-color: var(--primary); }
+    .dropzone h2 { margin: 0 0 6px; font-size: 18px; }
+    .dropzone p { margin: 0 0 14px; font-size: 13.5px; color: var(--muted); }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 9px 15px; border-radius: 8px; font-size: 13px; font-weight: 600;
+      border: 1px solid var(--border); background: #fff; color: var(--text);
+      cursor: pointer; text-decoration: none;
+    }
+    .btn:hover { background: #f8fafc; }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 6px; }
+    .btn-danger { color: var(--danger); border-color: #fecaca; background: #fef2f2; }
+    .btn-danger:hover { background: #fee2e2; }
+    .progress-wrap {
+      margin-top: 14px; display: none; text-align: left;
+      max-width: 520px; margin-left: auto; margin-right: auto;
+    }
+    .progress-bar {
+      width: 100%; height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden;
+    }
+    .progress-fill { height: 100%; width: 0%; background: var(--primary); transition: width 0.2s; }
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tab {
+      padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
+      background: #fff; color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer;
+    }
+    .tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    input[type="search"] {
+      padding: 7px 12px; border: 1px solid var(--border); border-radius: 8px;
+      font-size: 13px; min-width: 220px; outline: none;
+    }
+    input[type="search"]:focus { border-color: var(--primary); }
+    .status-banner {
+      padding: 10px 14px; border-radius: 8px; font-size: 13px;
+      background: #fefce8; border: 1px solid #fde68a; color: #78350f; margin-bottom: 14px; display: none;
+    }
+    .file-list { display: grid; gap: 10px; }
+    .file-row {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+      padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: #fff;
+    }
+    .file-info { display: flex; align-items: center; gap: 12px; min-width: 220px; flex: 1; }
+    .file-icon {
+      width: 42px; height: 42px; border-radius: 8px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 800; color: #fff; background: #64748b;
+    }
+    .ic-pdf { background: #dc2626; }
+    .ic-img { background: #2563eb; }
+    .ic-zip { background: #d97706; }
+    .ic-ppt { background: #ea580c; }
+    .ic-xls { background: #059669; }
+    .ic-doc { background: #1d4ed8; }
+    .ic-media { background: #7c3aed; }
+    .file-name { font-weight: 600; font-size: 14px; word-break: break-word; }
+    .file-meta { font-size: 12px; color: var(--muted); }
+    .file-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .empty { text-align: center; padding: 34px 16px; color: var(--muted); font-size: 14px; }
+    .modal {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72);
+      display: none; align-items: center; justify-content: center; padding: 18px; z-index: 50;
+    }
+    .modal.open { display: flex; }
+    .modal-box {
+      background: #fff; border-radius: 12px; width: 100%; max-width: 980px; max-height: 92vh;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .modal-head {
+      padding: 12px 18px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .modal-body {
+      flex: 1; overflow: auto; padding: 16px; background: #f8fafc;
+      display: flex; align-items: center; justify-content: center; min-height: 360px;
+    }
+    .modal-body img { max-width: 100%; max-height: 75vh; border-radius: 6px; }
+    .modal-body iframe { width: 100%; height: 74vh; border: none; background: #fff; border-radius: 6px; }
+    .modal-body pre {
+      width: 100%; max-height: 74vh; overflow: auto; background: #fff;
+      border: 1px solid var(--border); border-radius: 6px; padding: 14px; font-size: 12.5px; margin: 0;
+    }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; background: #0f172a; color: #fff;
+      padding: 10px 16px; border-radius: 8px; font-size: 13px; display: none; z-index: 80;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">W</div>
+      <div>
+        <strong>Wireless File Viewer</strong>
+        <div style="font-size:11.5px;color:var(--muted);">Easy Share &amp; Instant Preview</div>
+      </div>
+      <span class="badge">Vercel Ready</span>
+    </div>
+    <button class="btn btn-sm" id="refresh-btn">Refresh Files</button>
+  </header>
+
+  <main>
+    <div id="status-banner" class="status-banner"></div>
+
+    <section class="card">
+      <div id="dropzone" class="dropzone">
+        <h2>Drop any file here to upload &amp; share</h2>
+        <p>Supports PDF, PNG, JPG, WEBP, ZIP, PPT/PPTX, Excel (XLS/XLSX), Word (DOC/DOCX), TXT, Video, Audio &amp; more</p>
+        <input id="file-input" type="file" multiple hidden />
+        <button id="pick-btn" class="btn btn-primary" type="button">Choose Files to Upload</button>
+
+        <div id="progress-wrap" class="progress-wrap">
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
+            <span id="progress-label">Uploading...</span>
+            <span id="progress-pct">0%</span>
+          </div>
+          <div class="progress-bar"><div id="progress-fill" class="progress-fill"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="toolbar">
+        <div class="tabs" id="filter-tabs">
+          <button class="tab active" data-cat="all">All</button>
+          <button class="tab" data-cat="pdf">PDF</button>
+          <button class="tab" data-cat="image">Images</button>
+          <button class="tab" data-cat="office">PPT / Excel / Word</button>
+          <button class="tab" data-cat="archive">ZIP &amp; Other</button>
+        </div>
+        <input id="search-input" type="search" placeholder="Search file name..." />
+      </div>
+
+      <div id="file-list" class="file-list">
+        <div class="empty">Loading uploaded files...</div>
+      </div>
+    </section>
+  </main>
+
+  <div id="preview-modal" class="modal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <strong id="modal-title" style="font-size:14px;word-break:break-word;">Preview</strong>
+        <div style="display:flex;gap:8px;">
+          <a id="modal-download" class="btn btn-primary btn-sm" href="#" target="_blank" download>Download</a>
+          <button id="modal-close" class="btn btn-sm" type="button">Close</button>
+        </div>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script type="module">
+    import { upload } from 'https://esm.sh/@vercel/blob@0.27.2/client';
+
+    let allFiles = [];
+    let activeCat = 'all';
+
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('file-input');
+    const pickBtn = document.getElementById('pick-btn');
+    const progressWrap = document.getElementById('progress-wrap');
+    const progressFill = document.getElementById('progress-fill');
+    const progressLabel = document.getElementById('progress-label');
+    const progressPct = document.getElementById('progress-pct');
+    const fileListEl = document.getElementById('file-list');
+    const searchInput = document.getElementById('search-input');
+    const statusBanner = document.getElementById('status-banner');
+    const toastEl = document.getElementById('toast');
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.style.display = 'block';
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => { toastEl.style.display = 'none'; }, 2400);
+    }
+
+    function extOf(name) {
+      const m = /\.([a-zA-Z0-9]+)$/.exec(name || '');
+      return m ? m[1].toLowerCase() : 'file';
+    }
+
+    function catOf(name) {
+      const e = extOf(name);
+      if (e === 'pdf') return 'pdf';
+      if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'bmp'].includes(e)) return 'image';
+      if (['ppt', 'pptx', 'xls', 'xlsx', 'csv', 'doc', 'docx'].includes(e)) return 'office';
+      return 'archive';
+    }
+
+    function iconClass(name) {
+      const e = extOf(name);
+      if (e === 'pdf') return 'ic-pdf';
+      if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(e)) return 'ic-img';
+      if (['zip', 'rar', '7z', 'tar', 'gz'].includes(e)) return 'ic-zip';
+      if (['ppt', 'pptx'].includes(e)) return 'ic-ppt';
+      if (['xls', 'xlsx', 'csv'].includes(e)) return 'ic-xls';
+      if (['doc', 'docx'].includes(e)) return 'ic-doc';
+      if (['mp4', 'webm', 'mp3', 'wav'].includes(e)) return 'ic-media';
+      return '';
+    }
+
+    function fmtSize(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+      if (bytes < 1073741824) return (bytes / 1048576).toFixed(2) + ' MB';
+      return (bytes / 1073741824).toFixed(2) + ' GB';
+    }
+
+    function renderFiles() {
+      const q = searchInput.value.trim().toLowerCase();
+      const filtered = allFiles.filter((f) => {
+        const matchCat = activeCat === 'all' || catOf(f.name) === activeCat;
+        const matchQ = !q || f.name.toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+      if (!filtered.length) {
+        fileListEl.innerHTML = '<div class="empty">No matching files uploaded yet.</div>';
+        return;
+      }
+      fileListEl.innerHTML = filtered.map((f) => {
+        const ext = extOf(f.name).toUpperCase().slice(0, 4);
+        const dt = new Date(f.uploadedAt).toLocaleString();
+        const safeUrl = f.url.replace(/'/g, '%27');
+        const safeName = f.name.replace(/"/g, '&quot;');
+        return `
+          <div class="file-row">
+            <div class="file-info">
+              <div class="file-icon ${iconClass(f.name)}">${ext}</div>
+              <div>
+                <div class="file-name">${safeName}</div>
+                <div class="file-meta">${fmtSize(f.size)} &bull; ${dt}</div>
+              </div>
+            </div>
+            <div class="file-actions">
+              <button class="btn btn-sm" onclick="window.__preview('${safeUrl}', '${safeName.replace(/'/g, "\\'")}')">View</button>
+              <a class="btn btn-primary btn-sm" href="${f.url}" target="_blank" download="${safeName}">Download</a>
+              <button class="btn btn-sm" onclick="window.__copy('${safeUrl}')">Copy Link</button>
+              <button class="btn btn-danger btn-sm" onclick="window.__del('${safeUrl}')">Delete</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function loadFiles() {
+      try {
+        const res = await fetch('/api/files');
+        const data = await res.json();
+        if (!data.configured) {
+          statusBanner.style.display = 'block';
+          statusBanner.textContent = data.message || 'Connect a Vercel Blob Store (BLOB_READ_WRITE_TOKEN) in Vercel Dashboard.';
+          allFiles = [];
+        } else {
+          statusBanner.style.display = 'none';
+          allFiles = data.files || [];
+        }
+        renderFiles();
+      } catch (e) {
+        statusBanner.style.display = 'block';
+        statusBanner.textContent = 'Could not load files: ' + e.message;
+      }
+    }
+
+    async function handleUploadFiles(files) {
+      if (!files.length) return;
+      progressWrap.style.display = 'block';
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        progressLabel.textContent = `Uploading (${i + 1}/${files.length}): ${file.name}`;
+        progressFill.style.width = '0%';
+        progressPct.textContent = '0%';
+        try {
+          await upload(`wireless/${file.name}`, file, {
+            access: 'public',
+            handleUploadUrl: '/api/upload',
+            multipart: file.size > 4 * 1024 * 1024,
+            onUploadProgress: ({ percentage }) => {
+              progressFill.style.width = `${Math.round(percentage)}%`;
+              progressPct.textContent = `${Math.round(percentage)}%`;
+            },
+          });
+          showToast(`Uploaded: ${file.name}`);
+        } catch (err) {
+          alert(`Upload failed for "${file.name}": ${err.message}`);
+        }
+      }
+      progressWrap.style.display = 'none';
+      fileInput.value = '';
+      await loadFiles();
+    }
+
+    window.__copy = async (url) => {
+      await navigator.clipboard.writeText(url);
+      showToast('Share link copied!');
+    };
+
+    window.__del = async (url) => {
+      if (!confirm('Delete this file permanently?')) return;
+      const res = await fetch('/api/delete', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      });
+      if (!res.ok) {
+        const e = await res.json().catch(() => ({}));
+        alert(e.error || 'Delete failed');
+        return;
+      }
+      showToast('File deleted.');
+      loadFiles();
+    };
+
+    window.__preview = async (url, name) => {
+      const modal = document.getElementById('preview-modal');
+      const title = document.getElementById('modal-title');
+      const body = document.getElementById('modal-body');
+      const dl = document.getElementById('modal-download');
+      const e = extOf(name);
+      title.textContent = name;
+      dl.href = url;
+      dl.setAttribute('download', name);
+      body.innerHTML = 'Loading preview...';
+      modal.classList.add('open');
+
+      if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'bmp'].includes(e)) {
+        body.innerHTML = `<img src="${url}" alt="${name}" />`;
+      } else if (e === 'pdf') {
+        body.innerHTML = `<iframe src="${url}"></iframe>`;
+      } else if (['mp4', 'webm'].includes(e)) {
+        body.innerHTML = `<video src="${url}" controls style="max-width:100%;max-height:74vh;"></video>`;
+      } else if (['mp3', 'wav'].includes(e)) {
+        body.innerHTML = `<audio src="${url}" controls style="width:80%;"></audio>`;
+      } else if (['txt', 'csv', 'json', 'md', 'log'].includes(e)) {
+        try {
+          const txt = await (await fetch(url)).text();
+          const pre = document.createElement('pre');
+          pre.textContent = txt.slice(0, 100000);
+          body.innerHTML = '';
+          body.appendChild(pre);
+        } catch {
+          body.innerHTML = '<p>Could not preview text file. Click Download above.</p>';
+        }
+      } else {
+        body.innerHTML = `<div style="text-align:center;"><p style="color:#475569;margin-bottom:12px;">Direct preview is not available for <strong>.${e.toUpperCase()}</strong> files (such as ZIP, PPT, Excel, Word, or CAD).</p><a class="btn btn-primary" href="${url}" target="_blank" download="${name}">Download File</a></div>`;
+      }
+    };
+
+    document.getElementById('modal-close').onclick = () => {
+      document.getElementById('preview-modal').classList.remove('open');
+      document.getElementById('modal-body').innerHTML = '';
+    };
+    document.getElementById('refresh-btn').onclick = loadFiles;
+    pickBtn.onclick = () => fileInput.click();
+    fileInput.onchange = () => handleUploadFiles(fileInput.files);
+    searchInput.oninput = renderFiles;
+
+    document.getElementById('filter-tabs').onclick = (e) => {
+      const btn = e.target.closest('.tab');
+      if (!btn) return;
+      document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
+      btn.classList.add('active');
+      activeCat = btn.dataset.cat;
+      renderFiles();
+    };
+
+    ['dragenter', 'dragover'].forEach((ev) => {
+      dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.add('drag'); });
+    });
+    ['dragleave', 'drop'].forEach((ev) => {
+      dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.remove('drag'); });
+    });
+    dropzone.addEventListener('drop', (e) => handleUploadFiles(e.dataTransfer.files));
+
+    loadFiles();
+  </script>
+</body>
+</html>
