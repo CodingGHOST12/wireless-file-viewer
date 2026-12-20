@@ -1,5 +1,5 @@
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
-import { readJsonBody, type ApiRequest, type ApiResponse } from './_auth.js';
+import { getBlobToken, getBlobTokenInfo, readJsonBody, type ApiRequest, type ApiResponse } from './_auth.js';
 
 /**
  * Generates secure client-side multipart upload tokens for Vercel Blob.
@@ -7,14 +7,18 @@ import { readJsonBody, type ApiRequest, type ApiResponse } from './_auth.js';
  * and bypasses the 4.5 MB serverless body size limit.
  */
 export default async function handler(req: ApiRequest, res: ApiResponse) {
-  // Lightweight diagnostic endpoint so UI & users can check if Blob is connected
+  const info = getBlobTokenInfo();
+
+  // Lightweight diagnostic endpoint so UI & users can check if Blob is connected (never exposes secret values)
   if (req.method === 'GET') {
     res.status(200).json({
       ok: true,
-      blobConfigured: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
-      hint: process.env.BLOB_READ_WRITE_TOKEN
-        ? 'Vercel Blob token detected.'
-        : 'BLOB_READ_WRITE_TOKEN is missing. Go to Vercel -> Storage -> Create Blob Store -> Connect to Project -> Redeploy.',
+      blobConfigured: Boolean(info.token),
+      tokenEnvName: info.envName || null,
+      detectedBlobEnvKeys: info.candidateKeys,
+      hint: info.token
+        ? `Vercel Blob connected via ${info.envName}.`
+        : 'No Blob token found in this deployment env. Verify Storage -> Blob -> Connect to Project (Production) -> Redeploy.',
     });
     return;
   }
@@ -24,9 +28,10 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return;
   }
 
-  if (!process.env.BLOB_READ_WRITE_TOKEN) {
+  const token = getBlobToken();
+  if (!token) {
     res.status(503).json({
-      error: 'BLOB_READ_WRITE_TOKEN is not configured yet. Connect a Vercel Blob Store in Vercel Dashboard and Redeploy.',
+      error: 'Blob token is not attached to this deployment yet. Connect Vercel Blob Store (Production) and Redeploy.',
     });
     return;
   }
@@ -36,7 +41,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     const jsonResponse = await handleUpload({
       body,
       request: req,
-      token: process.env.BLOB_READ_WRITE_TOKEN,
+      token,
       onBeforeGenerateToken: async (pathname) => {
         if (!pathname.startsWith('wireless/')) {
           throw new Error('Uploads must be stored under the wireless/ prefix.');

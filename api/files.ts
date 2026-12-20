@@ -1,5 +1,5 @@
 import { list } from '@vercel/blob';
-import { isAuthenticated, type ApiRequest, type ApiResponse } from './_auth.js';
+import { getBlobToken, isAuthenticated, type ApiRequest, type ApiResponse } from './_auth.js';
 
 /**
  * Lists all uploaded wireless files stored in Vercel Blob.
@@ -11,17 +11,18 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return;
   }
 
-  if (!process.env.BLOB_READ_WRITE_TOKEN) {
+  const token = getBlobToken();
+  if (!token) {
     res.status(200).json({
       configured: false,
       files: [],
-      message: 'Connect a Vercel Blob Store (BLOB_READ_WRITE_TOKEN) in your Vercel Project settings to enable cloud storage.',
+      message: 'Connect a Vercel Blob Store in your Vercel Project settings and Redeploy to enable cloud storage.',
     });
     return;
   }
 
   try {
-    const { blobs } = await list({ prefix: 'wireless/' });
+    const { blobs } = await list({ prefix: 'wireless/', token });
     const files = blobs
       .map((b) => {
         const cleanName = b.pathname.replace(/^wireless\//, '');

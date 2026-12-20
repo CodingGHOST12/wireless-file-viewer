@@ -1,6 +1,7 @@
 import {
   checkCredentials,
   createSessionToken,
+  getBlobToken,
   isAuthenticated,
   readJsonBody,
   saveActiveAuth,
@@ -43,9 +44,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return;
   }
 
-  if (!process.env.BLOB_READ_WRITE_TOKEN) {
+  if (!getBlobToken()) {
     res.status(503).json({
-      error: 'Connect Vercel Blob Storage (BLOB_READ_WRITE_TOKEN) to persist credential changes online.',
+      error: 'Connect Vercel Blob Storage to persist credential changes online.',
     });
     return;
   }

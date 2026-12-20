@@ -16,6 +16,32 @@ export interface ApiResponse extends ServerResponse {
 export const SESSION_COOKIE = 'wfv_session';
 const AUTH_BLOB_PATH = '_system/auth_config.json';
 
+/**
+ * Resolves the Vercel Blob token automatically whether it is named
+ * BLOB_READ_WRITE_TOKEN or uses a Vercel Storage custom prefix (*_READ_WRITE_TOKEN).
+ * Never exposes or logs the secret value.
+ */
+export function getBlobTokenInfo(): { token?: string; envName?: string; candidateKeys: string[] } {
+  const keys = Object.keys(process.env);
+  if (process.env.BLOB_READ_WRITE_TOKEN) {
+    return { token: process.env.BLOB_READ_WRITE_TOKEN, envName: 'BLOB_READ_WRITE_TOKEN', candidateKeys: ['BLOB_READ_WRITE_TOKEN'] };
+  }
+  const tokenKeys = keys.filter((k) => /READ_WRITE_TOKEN|BLOB/i.test(k));
+  for (const k of tokenKeys) {
+    const v = process.env[k];
+    if (v && v.trim()) {
+      if (k.endsWith('_READ_WRITE_TOKEN') || v.startsWith('vercel_blob_rw_')) {
+        return { token: v.trim(), envName: k, candidateKeys: tokenKeys };
+      }
+    }
+  }
+  return { candidateKeys: tokenKeys };
+}
+
+export function getBlobToken(): string | undefined {
+  return getBlobTokenInfo().token;
+}
+
 // Built-in salted scrypt hashes (no plaintext credentials stored in source code)
 const DEFAULT_AUTH = {
   userSalt: 'bdd444d075a4068eb9d6d7a5c4185d4a',
@@ -50,9 +76,10 @@ export function verifyField(value: string, salt: string, expectedHex: string): b
 }
 
 export async function loadActiveAuth(): Promise<StoredAuth> {
-  if (process.env.BLOB_READ_WRITE_TOKEN) {
+  const token = getBlobToken();
+  if (token) {
     try {
-      const { blobs } = await list({ prefix: AUTH_BLOB_PATH, limit: 1 });
+      const { blobs } = await list({ prefix: AUTH_BLOB_PATH, limit: 1, token });
       if (blobs.length > 0) {
         const res = await fetch(blobs[0].url, { cache: 'no-store' });
         if (res.ok) {
@@ -70,6 +97,7 @@ export async function loadActiveAuth(): Promise<StoredAuth> {
 }
 
 export async function saveActiveAuth(newUser: string, newPass: string): Promise<StoredAuth> {
+  const token = getBlobToken();
   const u = hashField(newUser);
   const p = hashField(newPass);
   const record: StoredAuth = {
@@ -83,6 +111,7 @@ export async function saveActiveAuth(newUser: string, newPass: string): Promise<
     access: 'public',
     addRandomSuffix: false,
     contentType: 'application/json',
+    token,
   });
   return record;
 }

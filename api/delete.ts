@@ -1,5 +1,5 @@
 import { del } from '@vercel/blob';
-import { isAuthenticated, readJsonBody, type ApiRequest, type ApiResponse } from './_auth.js';
+import { getBlobToken, isAuthenticated, readJsonBody, type ApiRequest, type ApiResponse } from './_auth.js';
 
 /**
  * Deletes an uploaded file from Vercel Blob storage.
@@ -23,8 +23,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return;
   }
 
+  const token = getBlobToken();
   try {
-    await del(url);
+    await del(url, { token });
     res.status(200).json({ deleted: true, url });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
