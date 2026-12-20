@@ -82,7 +82,6 @@ export async function saveActiveAuth(newUser: string, newPass: string): Promise<
   await put(AUTH_BLOB_PATH, JSON.stringify(record), {
     access: 'public',
     addRandomSuffix: false,
-    allowOverwrite: true,
     contentType: 'application/json',
   });
   return record;
