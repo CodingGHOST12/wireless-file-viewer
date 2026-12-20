@@ -1,12 +1,12 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
+import type { ApiRequest, ApiResponse } from './_auth.js';
 
 /**
  * Generates secure client-side multipart upload tokens for Vercel Blob.
  * Supports ANY file type (PDF, images, ZIP, PPT/PPTX, XLS/XLSX, DOC/DOCX, TXT, video, audio, CAD, etc.)
  * and bypasses the 4.5 MB serverless body size limit.
  */
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' });
     return;

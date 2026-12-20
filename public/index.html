@@ -133,8 +133,33 @@
       transition: border-color 0.12s;
     }
     input:focus { border-color: var(--accent); }
-    .err-msg { color: var(--danger); font-size: 12px; display: none; }
-    .ok-msg { color: #059669; font-size: 12px; display: none; }
+    .err-msg {
+      color: var(--danger); font-size: 12px; display: none;
+      padding: 8px 11px; border-radius: 7px;
+      background: var(--danger-bg); border: 1px solid var(--danger-bd);
+    }
+    .ok-msg {
+      color: #047857; font-size: 12px; display: none;
+      padding: 8px 11px; border-radius: 7px;
+      background: #ecfdf5; border: 1px solid #a7f3d0;
+    }
+    html.dark .ok-msg {
+      color: #34d399; background: #0b261d; border-color: #134e3a;
+    }
+    .inline-alert {
+      display: none; align-items: flex-start; justify-content: space-between; gap: 10px;
+      margin-top: 14px; padding: 9px 12px; border-radius: 8px;
+      font-size: 12.5px; line-height: 1.4;
+    }
+    .inline-alert.open { display: flex; }
+    .inline-alert.err { color: var(--danger); background: var(--danger-bg); border: 1px solid var(--danger-bd); }
+    .inline-alert.ok { color: #047857; background: #ecfdf5; border: 1px solid #a7f3d0; }
+    html.dark .inline-alert.ok { color: #34d399; background: #0b261d; border-color: #134e3a; }
+    .alert-close {
+      background: none; border: none; color: inherit; cursor: pointer;
+      font-size: 16px; line-height: 1; padding: 0 2px; opacity: 0.7;
+    }
+    .alert-close:hover { opacity: 1; }
     .toolbar {
       display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
       margin-bottom: 14px;
@@ -254,6 +279,10 @@
           <div class="progress-bar"><div id="progress-fill" class="progress-fill"></div></div>
         </div>
       </div>
+      <div id="upload-alert" class="inline-alert" role="alert">
+        <span id="upload-alert-text"></span>
+        <button type="button" class="alert-close" id="upload-alert-close" aria-label="Dismiss">&times;</button>
+      </div>
     </section>
 
     <section id="login-card" class="card lock-wrap">
@@ -283,6 +312,11 @@
           <button class="tab" data-cat="archive">ZIP &amp; Other</button>
         </div>
         <input id="search-input" class="search-box" type="search" placeholder="Search files..." />
+      </div>
+
+      <div id="files-alert" class="inline-alert err" role="alert" style="margin-top:0;margin-bottom:12px;">
+        <span id="files-alert-text"></span>
+        <button type="button" class="alert-close" id="files-alert-close" aria-label="Dismiss">&times;</button>
       </div>
 
       <div id="file-list" class="file-list">
@@ -344,13 +378,36 @@
               <label for="new-pass">New Password</label>
               <input id="new-pass" type="password" required minlength="6" autocomplete="new-password" />
             </div>
-            <div id="creds-err" class="err-msg"></div>
-            <div id="creds-ok" class="ok-msg"></div>
+            <div>
+              <label for="confirm-pass">Confirm New Password</label>
+              <input id="confirm-pass" type="password" required minlength="6" autocomplete="new-password" />
+            </div>
+            <div id="creds-err" class="err-msg" role="alert"></div>
+            <div id="creds-ok" class="ok-msg" role="status"></div>
             <button class="btn btn-primary" type="submit" style="margin-top:2px;">Update Username &amp; Password</button>
           </form>
         </div>
         <div id="creds-locked-note" style="font-size:12px;color:var(--muted);">
           Sign in to the protected files panel to change the administrator username or password.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Confirmation Modal -->
+  <div id="confirm-modal" class="modal">
+    <div class="modal-box" style="max-width:400px;">
+      <div class="modal-head">
+        <strong style="font-size:14px;">Delete File</strong>
+        <button id="confirm-cancel-x" class="btn btn-sm" type="button">Close</button>
+      </div>
+      <div style="padding:18px;display:grid;gap:14px;">
+        <p style="margin:0;font-size:13px;color:var(--text-secondary);">
+          Are you sure you want to permanently delete <strong id="confirm-filename" style="color:var(--text);word-break:break-word;">this file</strong>? This cannot be undone.
+        </p>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button id="confirm-cancel" class="btn btn-sm" type="button">Cancel</button>
+          <button id="confirm-ok" class="btn btn-danger btn-sm" type="button">Delete Permanently</button>
         </div>
       </div>
     </div>
@@ -397,6 +454,41 @@
     const settingsModal = document.getElementById('settings-modal');
     const credsSection = document.getElementById('creds-section');
     const credsLockedNote = document.getElementById('creds-locked-note');
+    const uploadAlert = document.getElementById('upload-alert');
+    const uploadAlertText = document.getElementById('upload-alert-text');
+    const filesAlert = document.getElementById('files-alert');
+    const filesAlertText = document.getElementById('files-alert-text');
+    const confirmModal = document.getElementById('confirm-modal');
+    const confirmFilename = document.getElementById('confirm-filename');
+    let pendingDeleteUrl = null;
+
+    function showInlineAlert(el, textEl, type, msg) {
+      el.className = `inline-alert ${type} open`;
+      textEl.textContent = msg;
+    }
+    function hideInlineAlert(el) {
+      el.classList.remove('open');
+    }
+    document.getElementById('upload-alert-close').onclick = () => hideInlineAlert(uploadAlert);
+    document.getElementById('files-alert-close').onclick = () => hideInlineAlert(filesAlert);
+
+    function closeConfirmModal() {
+      pendingDeleteUrl = null;
+      confirmModal.classList.remove('open');
+    }
+    document.getElementById('confirm-cancel').onclick = closeConfirmModal;
+    document.getElementById('confirm-cancel-x').onclick = closeConfirmModal;
+    confirmModal.onclick = (e) => { if (e.target === confirmModal) closeConfirmModal(); };
+
+    // Auto-clear login & credentials error banners on input
+    document.getElementById('login-user').addEventListener('input', () => { loginErr.style.display = 'none'; });
+    document.getElementById('login-pass').addEventListener('input', () => { loginErr.style.display = 'none'; });
+    ['cur-user', 'cur-pass', 'new-user', 'new-pass', 'confirm-pass'].forEach((id) => {
+      document.getElementById(id).addEventListener('input', () => {
+        document.getElementById('creds-err').style.display = 'none';
+        document.getElementById('creds-ok').style.display = 'none';
+      });
+    });
 
     function showToast(msg) {
       toastEl.textContent = msg;
@@ -468,7 +560,7 @@
               <button class="btn btn-sm" onclick="window.__preview('${safeUrl}', '${safeName.replace(/'/g, "\\'")}')">View</button>
               <a class="btn btn-primary btn-sm" href="${f.url}" target="_blank" download="${safeName}">Download</a>
               <button class="btn btn-sm" onclick="window.__copy('${safeUrl}')">Copy Link</button>
-              <button class="btn btn-danger btn-sm" onclick="window.__del('${safeUrl}')">Delete</button>
+              <button class="btn btn-danger btn-sm" onclick="window.__del('${safeUrl}', '${safeName.replace(/'/g, "\\'")}')">Delete</button>
             </div>
           </div>
         `;
@@ -529,11 +621,18 @@
       const okEl = document.getElementById('creds-ok');
       errEl.style.display = 'none';
       okEl.style.display = 'none';
+      const newPassword = document.getElementById('new-pass').value;
+      const confirmPassword = document.getElementById('confirm-pass').value;
+      if (newPassword !== confirmPassword) {
+        errEl.textContent = 'New password and confirmation do not match.';
+        errEl.style.display = 'block';
+        return;
+      }
       const payload = {
         currentUsername: document.getElementById('cur-user').value.trim(),
         currentPassword: document.getElementById('cur-pass').value,
         newUsername: document.getElementById('new-user').value.trim(),
-        newPassword: document.getElementById('new-pass').value,
+        newPassword,
       };
       try {
         const res = await fetch('/api/credentials', {
@@ -570,7 +669,10 @@
 
     async function handleUploadFiles(files) {
       if (!files.length) return;
+      hideInlineAlert(uploadAlert);
       progressWrap.style.display = 'block';
+      let succeeded = 0;
+      const failures = [];
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
         progressLabel.textContent = `Uploading (${i + 1}/${files.length}): ${file.name}`;
@@ -586,15 +688,20 @@
               progressPct.textContent = `${Math.round(percentage)}%`;
             },
           });
-          showToast(`Uploaded: ${file.name}`);
+          succeeded += 1;
         } catch (err) {
-          alert(`Upload failed for "${file.name}": ${err.message}`);
+          failures.push(`${file.name}: ${err.message}`);
         }
       }
       progressWrap.style.display = 'none';
       fileInput.value = '';
-      if (isLoggedIn) await loadFiles();
-      else showToast('Uploaded. Sign in to view or download.');
+      if (failures.length > 0) {
+        showInlineAlert(uploadAlert, uploadAlertText, 'err', `Upload failed — ${failures.join(' | ')}`);
+      } else if (succeeded > 0) {
+        const suffix = isLoggedIn ? '' : ' Sign in below to view or download.';
+        showInlineAlert(uploadAlert, uploadAlertText, 'ok', `${succeeded} file${succeeded > 1 ? 's' : ''} uploaded successfully.${suffix}`);
+      }
+      if (isLoggedIn && succeeded > 0) await loadFiles();
     }
 
     window.__copy = async (url) => {
@@ -602,22 +709,42 @@
       showToast('Link copied');
     };
 
-    window.__del = async (url) => {
-      if (!confirm('Delete this file permanently?')) return;
-      const res = await fetch('/api/delete', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({ url }),
-      });
-      if (res.status === 401) { setAuthUI(false); return; }
-      if (!res.ok) {
-        const e = await res.json().catch(() => ({}));
-        alert(e.error || 'Delete failed');
-        return;
+    window.__del = (url, name) => {
+      hideInlineAlert(filesAlert);
+      pendingDeleteUrl = url;
+      confirmFilename.textContent = name || 'this file';
+      confirmModal.classList.add('open');
+    };
+
+    document.getElementById('confirm-ok').onclick = async () => {
+      const url = pendingDeleteUrl;
+      if (!url) return;
+      const okBtn = document.getElementById('confirm-ok');
+      okBtn.disabled = true;
+      okBtn.textContent = 'Deleting...';
+      try {
+        const res = await fetch('/api/delete', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ url }),
+        });
+        closeConfirmModal();
+        if (res.status === 401) { setAuthUI(false); return; }
+        if (!res.ok) {
+          const e = await res.json().catch(() => ({}));
+          showInlineAlert(filesAlert, filesAlertText, 'err', e.error || 'Could not delete the file.');
+          return;
+        }
+        showToast('File deleted');
+        loadFiles();
+      } catch (err) {
+        closeConfirmModal();
+        showInlineAlert(filesAlert, filesAlertText, 'err', 'Delete failed: ' + err.message);
+      } finally {
+        okBtn.disabled = false;
+        okBtn.textContent = 'Delete Permanently';
       }
-      showToast('File deleted');
-      loadFiles();
     };
 
     window.__preview = async (url, name) => {

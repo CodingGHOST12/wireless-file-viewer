@@ -1,12 +1,11 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { del } from '@vercel/blob';
-import { isAuthenticated } from './_auth.js';
+import { isAuthenticated, type ApiRequest, type ApiResponse } from './_auth.js';
 
 /**
  * Deletes an uploaded file from Vercel Blob storage.
  * Protected: requires valid admin login session.
  */
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (req.method !== 'DELETE' && req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' });
     return;
@@ -17,7 +16,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return;
   }
 
-  const url = String(req.body?.url || req.query?.url || '').trim();
+  const body = (req.body || {}) as { url?: unknown };
+  const url = String(body.url || req.query?.url || '').trim();
   if (!url) {
     res.status(400).json({ error: 'Missing file URL.' });
     return;

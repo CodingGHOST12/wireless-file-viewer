@@ -1,7 +1,6 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { clearSessionCookie } from './_auth.js';
+import { clearSessionCookie, type ApiRequest, type ApiResponse } from './_auth.js';
 
-export default async function handler(_req: VercelRequest, res: VercelResponse) {
+export default async function handler(_req: ApiRequest, res: ApiResponse) {
   clearSessionCookie(res);
   res.status(200).json({ ok: true });
 }

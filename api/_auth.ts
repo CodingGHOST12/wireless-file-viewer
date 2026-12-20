@@ -1,6 +1,16 @@
 import crypto from 'node:crypto';
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { list, put } from '@vercel/blob';
+
+export interface ApiRequest extends IncomingMessage {
+  body?: unknown;
+  query?: Record<string, string | string[] | undefined>;
+}
+
+export interface ApiResponse extends ServerResponse {
+  status: (code: number) => ApiResponse;
+  json: (body: unknown) => ApiResponse;
+}
 
 export const SESSION_COOKIE = 'wfv_session';
 const AUTH_BLOB_PATH = '_system/auth_config.json';
@@ -141,12 +151,12 @@ export function parseCookie(cookieHeader: string | undefined, name: string): str
   return undefined;
 }
 
-export function isAuthenticated(req: VercelRequest): boolean {
+export function isAuthenticated(req: ApiRequest): boolean {
   const token = parseCookie(req.headers.cookie, SESSION_COOKIE);
   return verifySessionToken(token);
 }
 
-export function setSessionCookie(req: VercelRequest, res: VercelResponse, token: string): void {
+export function setSessionCookie(req: ApiRequest, res: ApiResponse, token: string): void {
   const isHttps = req.headers['x-forwarded-proto'] === 'https' || process.env.VERCEL === '1';
   const secure = isHttps ? '; Secure' : '';
   res.setHeader(
@@ -155,7 +165,7 @@ export function setSessionCookie(req: VercelRequest, res: VercelResponse, token:
   );
 }
 
-export function clearSessionCookie(res: VercelResponse): void {
+export function clearSessionCookie(res: ApiResponse): void {
   res.setHeader(
     'Set-Cookie',
     `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`

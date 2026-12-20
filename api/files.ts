@@ -1,12 +1,11 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { list } from '@vercel/blob';
-import { isAuthenticated } from './_auth.js';
+import { isAuthenticated, type ApiRequest, type ApiResponse } from './_auth.js';
 
 /**
  * Lists all uploaded wireless files stored in Vercel Blob.
  * Protected: requires valid admin login session.
  */
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (!isAuthenticated(req)) {
     res.status(401).json({ error: 'Admin login required to view or download files.' });
     return;
