@@ -1,5 +1,5 @@
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
-import type { ApiRequest, ApiResponse } from './_auth.js';
+import { readJsonBody, type ApiRequest, type ApiResponse } from './_auth.js';
 
 /**
  * Generates secure client-side multipart upload tokens for Vercel Blob.
@@ -32,8 +32,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   }
 
   try {
-    const rawBody = req.body;
-    const body = (typeof rawBody === 'string' ? JSON.parse(rawBody) : rawBody) as HandleUploadBody;
+    const body = await readJsonBody<HandleUploadBody>(req);
     const jsonResponse = await handleUpload({
       body,
       request: req,

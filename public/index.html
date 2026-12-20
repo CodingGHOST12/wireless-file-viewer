@@ -416,7 +416,7 @@
   <div id="toast" class="toast"></div>
 
   <script type="module">
-    import { upload } from 'https://esm.sh/@vercel/blob@0.27.2/client';
+    import { upload } from 'https://esm.sh/@vercel/blob@0.27.3/client';
 
     // Theme initialization
     const themeToggle = document.getElementById('theme-toggle');
@@ -690,11 +690,15 @@
           });
           succeeded += 1;
         } catch (err) {
-          const msg = err?.message || 'Unknown upload error';
-          const friendly = /client token/i.test(msg)
-            ? `${msg} (Check Vercel -> Storage -> Blob Store is connected & Redeployed, and open /api/upload in browser to verify.)`
-            : msg;
-          failures.push(`${file.name}: ${friendly}`);
+          let detail = err?.message || 'Unknown upload error';
+          if (/client token/i.test(detail)) {
+            try {
+              const diag = await fetch('/api/upload');
+              const diagText = await diag.text();
+              detail = `${detail} — /api/upload returned HTTP ${diag.status}: ${diagText.slice(0, 180)}`;
+            } catch {}
+          }
+          failures.push(`${file.name}: ${detail}`);
         }
       }
       progressWrap.style.display = 'none';

@@ -1,4 +1,4 @@
-import { checkCredentials, createSessionToken, setSessionCookie, type ApiRequest, type ApiResponse } from './_auth.js';
+import { checkCredentials, createSessionToken, readJsonBody, setSessionCookie, type ApiRequest, type ApiResponse } from './_auth.js';
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (req.method !== 'POST') {
@@ -6,7 +6,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return;
   }
 
-  const { username, password } = (req.body || {}) as { username?: string; password?: string };
+  const { username, password } = await readJsonBody<{ username?: string; password?: string }>(req);
   const valid = await checkCredentials(String(username || ''), String(password || ''));
   if (!valid) {
     res.status(401).json({ error: 'Invalid username or password.' });

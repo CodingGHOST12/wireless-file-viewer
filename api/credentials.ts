@@ -2,6 +2,7 @@ import {
   checkCredentials,
   createSessionToken,
   isAuthenticated,
+  readJsonBody,
   saveActiveAuth,
   setSessionCookie,
   type ApiRequest,
@@ -19,12 +20,12 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return;
   }
 
-  const { currentUsername, currentPassword, newUsername, newPassword } = (req.body || {}) as {
+  const { currentUsername, currentPassword, newUsername, newPassword } = await readJsonBody<{
     currentUsername?: string;
     currentPassword?: string;
     newUsername?: string;
     newPassword?: string;
-  };
+  }>(req);
 
   if (!currentUsername || !currentPassword || !newUsername || !newPassword) {
     res.status(400).json({ error: 'All fields are required.' });

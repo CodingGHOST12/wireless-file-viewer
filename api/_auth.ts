@@ -171,3 +171,14 @@ export function clearSessionCookie(res: ApiResponse): void {
     `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`
   );
 }
+
+export async function readJsonBody<T = Record<string, unknown>>(req: ApiRequest): Promise<T> {
+  if (req.body && typeof req.body === 'object') return req.body as T;
+  if (typeof req.body === 'string' && req.body.trim()) return JSON.parse(req.body) as T;
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+  }
+  const raw = Buffer.concat(chunks).toString('utf8').trim();
+  return (raw ? JSON.parse(raw) : {}) as T;
+}

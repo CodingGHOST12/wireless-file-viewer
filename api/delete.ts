@@ -1,5 +1,5 @@
 import { del } from '@vercel/blob';
-import { isAuthenticated, type ApiRequest, type ApiResponse } from './_auth.js';
+import { isAuthenticated, readJsonBody, type ApiRequest, type ApiResponse } from './_auth.js';
 
 /**
  * Deletes an uploaded file from Vercel Blob storage.
@@ -16,7 +16,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return;
   }
 
-  const body = (req.body || {}) as { url?: unknown };
+  const body = await readJsonBody<{ url?: unknown }>(req);
   const url = String(body.url || req.query?.url || '').trim();
   if (!url) {
     res.status(400).json({ error: 'Missing file URL.' });
