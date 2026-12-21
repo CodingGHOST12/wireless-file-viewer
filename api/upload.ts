@@ -3,9 +3,14 @@ import { handleUploadPresigned, type HandleUploadPresignedBody } from '@vercel/b
 import { getBlobToken, getBlobTokenInfo, isBlobConfigured, readJsonBody, type ApiRequest, type ApiResponse } from './_auth.js';
 
 /**
- * Generates short-lived presigned upload URLs for Vercel Blob using modern OIDC
+ * Generates presigned upload URLs for Vercel Blob using modern OIDC
  * (BLOB_STORE_ID + BLOB_WEBHOOK_PUBLIC_KEY) or static BLOB_READ_WRITE_TOKEN.
- * Supports ANY file type (PDF, images, ZIP, PPT, Excel, Word, TXT, video, audio, CAD, etc.).
+ *
+ * Big-file reliability fixes:
+ * - 1-hour validUntil window so large multipart uploads never expire mid-transfer.
+ * - Removed unused onUploadCompleted webhook callback (we list directly from Blob)
+ *   to eliminate post-upload callback failures/latency on large files.
+ * - No content-type or artificial size restriction (supports ANY file type).
  */
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   const info = getBlobTokenInfo();
@@ -45,13 +50,17 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       request: req,
       webhookPublicKey: process.env.BLOB_WEBHOOK_PUBLIC_KEY,
       getSignedToken: async (pathname) => {
-        if (!pathname.startsWith('wireless/')) {
+        if (!pathname || !pathname.startsWith('wireless/')) {
           throw new Error('Uploads must be stored under the wireless/ prefix.');
+        }
+        if (pathname.includes('..') || pathname.length > 900) {
+          throw new Error('Invalid file pathname.');
         }
         const token = await issueSignedToken({
           pathname,
           operations: ['put'],
-          validUntil: Date.now() + 10 * 60 * 1000,
+          // 1 hour window so large multipart uploads finish cleanly even on slow connections
+          validUntil: Date.now() + 60 * 60 * 1000,
           ...(staticToken ? { token: staticToken } : {}),
         });
         return {
@@ -60,9 +69,6 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
             addRandomSuffix: true,
           },
         };
-      },
-      onUploadCompleted: async ({ blob }) => {
-        console.log('Wireless file uploaded:', blob.pathname, blob.url);
       },
     });
     res.status(200).json(jsonResponse);

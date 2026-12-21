@@ -1,8 +1,14 @@
 import { list } from '@vercel/blob';
 import { getBlobToken, isAuthenticated, isBlobConfigured, type ApiRequest, type ApiResponse } from './_auth.js';
 
+function withDownloadParam(url: string): string {
+  return url + (url.includes('?') ? '&' : '?') + 'download=1';
+}
+
 /**
- * Lists all uploaded wireless files stored in Vercel Blob.
+ * Lists all uploaded wireless files stored in Vercel Blob (cursor-paginated).
+ * Returns native CDN `downloadUrl` (?download=1) so large files stream straight
+ * from Vercel's edge with Content-Disposition: attachment (no serverless limits).
  * Protected: requires valid admin login session.
  */
 export default async function handler(req: ApiRequest, res: ApiResponse) {
@@ -22,14 +28,27 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
   const token = getBlobToken();
   try {
-    const { blobs } = await list(token ? { prefix: 'wireless/', token } : { prefix: 'wireless/' });
-    const files = blobs
+    const allBlobs: Awaited<ReturnType<typeof list>>['blobs'] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await list({
+        prefix: 'wireless/',
+        limit: 1000,
+        ...(cursor ? { cursor } : {}),
+        ...(token ? { token } : {}),
+      });
+      allBlobs.push(...page.blobs);
+      cursor = page.hasMore ? page.cursor : undefined;
+    } while (cursor && allBlobs.length < 5000);
+
+    const files = allBlobs
       .map((b) => {
         const cleanName = b.pathname.replace(/^wireless\//, '');
         return {
           name: cleanName,
           pathname: b.pathname,
           url: b.url,
+          downloadUrl: b.downloadUrl || withDownloadParam(b.url),
           size: b.size,
           uploadedAt: b.uploadedAt,
         };

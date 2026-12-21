@@ -118,8 +118,15 @@
         <input id="file-input" type="file" multiple hidden />
         <button id="pick-btn" class="btn btn-p" type="button">Select Files</button>
         <div id="prog" class="prog">
-          <div style="display:flex;justify-content:space-between"><span id="prog-lbl">Uploading…</span><span id="prog-pct">0%</span></div>
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+            <span id="prog-lbl" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Uploading…</span>
+            <span id="prog-pct" style="flex-shrink:0;font-variant-numeric:tabular-nums;font-weight:600">0%</span>
+          </div>
           <div class="pbar"><div id="prog-fill" class="pfill"></div></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:5px;font-size:11px;color:var(--mu)">
+            <span id="prog-meta">Preparing…</span>
+            <button id="cancel-up" class="btn btn-sm" type="button" style="padding:2px 7px;font-size:11px">Cancel</button>
+          </div>
         </div>
       </div>
       <div id="upload-alert" class="alert" role="alert" style="margin-top:12px"><span id="upload-txt"></span><button class="x" data-close="upload-alert" aria-label="Close">&times;</button></div>
@@ -256,7 +263,11 @@
     setTheme((() => { try { return localStorage.getItem('wfv_theme') === 'dark'; } catch { return false; } })());
     $('theme-btn').onclick = () => setTheme(!document.documentElement.classList.contains('dark'));
 
-    let files = [], cat = 'all', authed = false, delTarget = null, blobClient = null;
+    let files = [], cat = 'all', authed = false, delTarget = null, blobClient = null, uploadAbort = null;
+    const dlOf = (f) => f.downloadUrl || (f.url + (f.url.includes('?') ? '&' : '?') + 'download=1');
+    const safeName = (n) => String(n || 'file').replace(/[\\/:*?"<>|#%&+]+/g, '_').replace(/\s+/g, ' ').trim().slice(0, 180) || 'file';
+    const fmtEta = (s) => !Number.isFinite(s) || s < 1 ? '' : s < 60 ? `~${Math.ceil(s)}s left` : s < 3600 ? `~${Math.ceil(s / 60)}m left` : `~${(s / 3600).toFixed(1)}h left`;
+    const loadBlobClient = () => blobClient ? Promise.resolve(blobClient) : import('https://esm.sh/@vercel/blob@3.0.0/client').then((m) => (blobClient = m));
 
     function setAuth(on) {
       authed = on;
@@ -286,9 +297,9 @@
             </div>
           </div>
           <div class="acts">
-            <button class="btn btn-sm" data-act="view" data-url="${esc(f.url)}" data-name="${esc(f.name)}" type="button">View</button>
-            <a class="btn btn-p btn-sm" href="${esc(f.url)}" target="_blank" download="${esc(f.name)}">Download</a>
-            <button class="btn btn-sm" data-act="copy" data-url="${esc(f.url)}" type="button">Copy Link</button>
+            <button class="btn btn-sm" data-act="view" data-url="${esc(f.url)}" data-dl="${esc(dlOf(f))}" data-name="${esc(f.name)}" type="button">View</button>
+            <a class="btn btn-p btn-sm" href="${esc(dlOf(f))}" rel="noopener">Download</a>
+            <button class="btn btn-sm" data-act="copy" data-url="${esc(dlOf(f))}" type="button">Copy Link</button>
             <button class="btn btn-d btn-sm" data-act="del" data-url="${esc(f.url)}" data-name="${esc(f.name)}" type="button">Delete</button>
           </div>
         </div>`).join('');
@@ -331,17 +342,17 @@
       }
       const act = e.target.dataset?.act;
       if (!act) return;
-      const url = e.target.dataset.url, name = e.target.dataset.name;
+      const url = e.target.dataset.url, dl = e.target.dataset.dl || url, name = e.target.dataset.name;
       if (act === 'copy') {
         navigator.clipboard.writeText(url)
-          .then(() => show('files-alert', 'ok', 'Share link copied to clipboard.'))
+          .then(() => show('files-alert', 'ok', 'Direct download link copied to clipboard.'))
           .catch(() => show('files-alert', 'er', 'Could not copy link. Use Download instead.'));
       } else if (act === 'del') {
         delTarget = { url, name };
         $('del-name').textContent = name || 'this file';
         $('del-modal').classList.add('open');
       } else if (act === 'view') {
-        openPreview(url, name);
+        openPreview(url, name, dl);
       }
     });
 
@@ -352,11 +363,13 @@
       }
     });
 
-    async function openPreview(url, name) {
+    async function openPreview(url, name, dlUrl) {
       const e = extOf(name);
+      const downloadHref = dlUrl || (url + (url.includes('?') ? '&' : '?') + 'download=1');
       $('p-title').textContent = name;
-      $('p-dl').href = url;
-      $('p-dl').setAttribute('download', name);
+      $('p-dl').href = downloadHref;
+      $('p-dl').removeAttribute('target');
+      $('p-dl').setAttribute('rel', 'noopener');
       const body = $('p-body');
       body.innerHTML = 'Loading preview…';
       $('preview-modal').classList.add('open');
@@ -378,7 +391,7 @@
           body.textContent = 'Preview failed. Click Download above.';
         }
       } else {
-        body.innerHTML = `<div style="text-align:center;color:var(--mu)"><p style="margin:0 0 12px">No browser preview for <strong>.${esc(e.toUpperCase())}</strong> files.</p><a class="btn btn-p" href="${esc(url)}" target="_blank" download="${esc(name)}">Download File</a></div>`;
+        body.innerHTML = `<div style="text-align:center;color:var(--mu)"><p style="margin:0 0 12px">No browser preview for <strong>.${esc(e.toUpperCase())}</strong> files.</p><a class="btn btn-p" href="${esc(downloadHref)}" rel="noopener">Download File</a></div>`;
       }
     }
 
@@ -489,44 +502,88 @@
       }
     };
 
-    // Lazy-loaded upload handler (page opens instantaneously with zero blocking CDN scripts)
-    async function uploadFiles(list) {
-      if (!list || !list.length) return;
-      hide('upload-alert');
-      $('prog').style.display = 'block';
-      let ok = 0;
-      const fails = [];
-      try {
-        if (!blobClient) blobClient = await import('https://esm.sh/@vercel/blob@3.0.0/client');
-      } catch (err) {
-        $('prog').style.display = 'none';
-        return show('upload-alert', 'er', 'Could not load uploader module: ' + err.message);
-      }
-      for (let i = 0; i < list.length; i++) {
-        const file = list[i];
-        $('prog-lbl').textContent = `Uploading (${i + 1}/${list.length}): ${file.name}`;
-        $('prog-fill').style.width = '0%';
-        $('prog-pct').textContent = '0%';
+    // Fast parallel-multipart upload handler with auto-retry, cancel, MB/s speed & ETA
+    $('cancel-up').onclick = (e) => { e.stopPropagation(); if (uploadAbort) uploadAbort.abort(); };
+
+    async function uploadOneWithRetry(client, file, index, total, signal) {
+      const targetPath = `wireless/${safeName(file.name)}`;
+      const useMultipart = file.size > 5 * 1024 * 1024; // 6 parallel 8MB chunks inside @vercel/blob
+      const maxAttempts = 3;
+      let lastErr;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        if (signal.aborted) throw new Error('Upload cancelled');
+        const t0 = Date.now();
+        $('prog-lbl').textContent = attempt > 1
+          ? `Retrying (${attempt}/${maxAttempts}): ${file.name}`
+          : `Uploading (${index + 1}/${total}): ${file.name}`;
+        $('prog-meta').textContent = `0 / ${fmtSize(file.size)}${useMultipart ? ' • parallel chunks' : ''}`;
         try {
-          await blobClient.uploadPresigned(`wireless/${file.name}`, file, {
+          return await client.uploadPresigned(targetPath, file, {
             access: 'public',
             handleUploadUrl: '/api/upload',
-            multipart: file.size > 4 * 1024 * 1024,
-            onUploadProgress: ({ percentage }) => {
-              const p = Math.round(percentage);
+            multipart: useMultipart,
+            abortSignal: signal,
+            contentType: file.type || 'application/octet-stream',
+            onUploadProgress: ({ loaded, total: tot, percentage }) => {
+              const p = Math.min(100, Math.round(percentage));
+              const elapsed = Math.max(0.25, (Date.now() - t0) / 1000);
+              const speed = loaded / elapsed;
+              const eta = speed > 0 ? Math.max(0, ((tot || file.size) - loaded) / speed) : NaN;
               $('prog-fill').style.width = p + '%';
               $('prog-pct').textContent = p + '%';
+              $('prog-meta').textContent = `${fmtSize(loaded)} / ${fmtSize(tot || file.size)} • ${(speed / 1048576).toFixed(2)} MB/s${eta ? ' • ' + fmtEta(eta) : ''}`;
             },
           });
-          ok++;
         } catch (err) {
-          fails.push(`${file.name}: ${err.message || 'Upload failed'}`);
+          lastErr = err;
+          const msg = String(err?.message || '');
+          if (signal.aborted || /cancel|abort/i.test(msg)) throw new Error('Upload cancelled');
+          if (/too large|413|quota|suspended|not exist|not connected/i.test(msg)) throw err;
+          if (attempt < maxAttempts) {
+            $('prog-meta').textContent = `Connection hiccup — retrying in ${attempt * 2}s…`;
+            await new Promise((r) => setTimeout(r, attempt * 2000));
+          }
         }
       }
-      $('prog').style.display = 'none';
-      $('file-input').value = '';
-      if (fails.length) show('upload-alert', 'er', 'Upload failed — ' + fails.join(' | '));
-      else if (ok) show('upload-alert', 'ok', `${ok} file${ok > 1 ? 's' : ''} uploaded successfully.${authed ? '' : ' Sign in below to view or download.'}`);
+      throw lastErr || new Error('Upload failed');
+    }
+
+    async function uploadFiles(list) {
+      if (!list || !list.length) return;
+      if (uploadAbort) return show('upload-alert', 'in', 'An upload is already in progress. Wait or click Cancel first.');
+      hide('upload-alert');
+      $('prog').style.display = 'block';
+      $('prog-fill').style.width = '0%';
+      $('prog-pct').textContent = '0%';
+      uploadAbort = new AbortController();
+      let ok = 0, cancelled = false;
+      const fails = [];
+      try {
+        const client = await loadBlobClient();
+        for (let i = 0; i < list.length; i++) {
+          const file = list[i];
+          $('prog-fill').style.width = '0%';
+          $('prog-pct').textContent = '0%';
+          try {
+            await uploadOneWithRetry(client, file, i, list.length, uploadAbort.signal);
+            ok++;
+          } catch (err) {
+            const msg = String(err?.message || 'Upload failed');
+            if (/cancel/i.test(msg)) { cancelled = true; break; }
+            const hint = /too large|413/i.test(msg) ? ' (File exceeds your Vercel Blob plan limit.)' : '';
+            fails.push(`${file.name}: ${msg}${hint}`);
+          }
+        }
+      } catch (err) {
+        fails.push('Could not load uploader module: ' + (err?.message || err));
+      } finally {
+        uploadAbort = null;
+        $('prog').style.display = 'none';
+        $('file-input').value = '';
+      }
+      if (cancelled) show('upload-alert', 'in', `Upload cancelled${ok ? ` (${ok} completed before cancel)` : ''}.`);
+      else if (fails.length) show('upload-alert', 'er', 'Upload failed — ' + fails.join(' | '));
+      else if (ok) show('upload-alert', 'ok', `${ok} file${ok > 1 ? 's' : ''} uploaded successfully in original quality.${authed ? '' : ' Sign in below to view or download.'}`);
       if (authed && ok) await loadFiles(true);
     }
 
@@ -547,11 +604,12 @@
     ['dragleave','drop'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('over'); }));
     dz.addEventListener('drop', (e) => uploadFiles(e.dataTransfer.files));
 
-    // Non-blocking boot
+    // Non-blocking boot + idle preload of upload module so uploads start instantaneously
     loadFiles(false);
     fetch('/api/upload').then((r) => (r.ok ? r.json() : null)).then((d) => {
       if (d && d.blobConfigured === false) show('upload-alert', 'in', d.hint || 'Storage not connected yet.');
     }).catch(() => {});
+    setTimeout(() => { loadBlobClient().catch(() => {}); }, 1200);
   </script>
 </body>
 </html>
